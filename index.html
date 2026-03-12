@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feedback Management System</title>
+    <style>
+        :root {
+            --primary: #4361ee;
+            --success: #2ec4b6;
+            --danger: #e71d36;
+            --bg: #f8f9fa;
+            --text: #2b2d42;
+            --card-bg: #ffffff;
+        }
+
+        body { 
+            font-family: 'Kanit', 'Segoe UI', sans-serif; 
+            background-color: var(--bg); 
+            color: var(--text);
+            margin: 0; padding: 40px 20px; 
+            display: flex; flex-direction: column; align-items: center; 
+        }
+
+        .container, .admin-section { 
+            background: var(--card-bg); 
+            padding: 2rem; 
+            border-radius: 16px; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05); 
+            width: 100%; max-width: 700px; 
+            margin-bottom: 30px; 
+        }
+
+        h2, h3 { color: var(--primary); margin-top: 0; display: flex; align-items: center; gap: 10px; }
+
+        /* Form Styling */
+        input, textarea { 
+            width: 100%; padding: 12px 15px; margin: 10px 0; 
+            border: 2px solid #edf2f4; border-radius: 10px; 
+            box-sizing: border-box; font-size: 14px; transition: 0.3s;
+        }
+        input:focus, textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 4px rgba(67, 97, 238, 0.1); }
+
+        button { 
+            background-color: var(--primary); color: white; border: none; 
+            padding: 12px; border-radius: 10px; cursor: pointer; 
+            width: 100%; font-size: 16px; font-weight: 600; transition: 0.3s; 
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(67, 97, 238, 0.3); }
+
+        /* Dashboard Controls (ส่วนตรวจสอบย้อนหลัง) */
+        .search-grid { 
+            display: grid; grid-template-columns: 2fr 1fr; gap: 15px; 
+            background: #f1f4ff; padding: 20px; border-radius: 12px; margin-bottom: 25px; 
+        }
+        .search-grid label { font-size: 13px; font-weight: 600; color: #555; }
+
+        /* Feedback Cards */
+        .feedback-card { 
+            background: white; padding: 20px; border-radius: 12px; 
+            margin-bottom: 15px; border: 1px solid #edf2f4;
+            position: relative; transition: 0.3s;
+        }
+        .feedback-card:hover { border-color: var(--primary); box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        
+        .feedback-header { 
+            display: flex; justify-content: space-between; align-items: flex-start;
+            margin-bottom: 12px; padding-right: 35px;
+        }
+        .user-info { display: flex; flex-direction: column; }
+        .user-name { font-weight: 700; color: var(--primary); font-size: 1.1rem; }
+        .post-date { font-size: 0.8rem; color: #8d99ae; }
+        
+        .feedback-body { line-height: 1.6; color: #4a4e69; }
+
+        .delete-btn { 
+            position: absolute; right: 15px; top: 15px; 
+            width: 30px; height: 30px; border-radius: 50%;
+            background: #fff1f2; color: var(--danger); 
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; border: none; transition: 0.2s;
+        }
+        .delete-btn:hover { background: var(--danger); color: white; }
+
+        .clear-all { background: transparent; color: var(--danger); border: 2px solid var(--danger); margin-top: 15px; }
+        .clear-all:hover { background: var(--danger); color: white; }
+
+        .empty-state { text-align: center; padding: 40px; color: #8d99ae; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>📝 ส่งความเห็นของคุณ</h2>
+        <form id="feedbackForm">
+            <input type="text" id="userName" placeholder="ระบุชื่อผู้ส่ง" required>
+            <textarea id="userMsg" rows="3" placeholder="ข้อความที่คุณต้องการแนะนำ..." required></textarea>
+            <button type="submit">บันทึกข้อมูล</button>
+        </form>
+    </div>
+
+    <div class="admin-section">
+        <h3>🔍 ตรวจสอบย้อนหลัง</h3>
+        
+        <div class="search-grid">
+            <div>
+                <label>ค้นหาชื่อหรือข้อความ</label>
+                <input type="text" id="searchInput" placeholder="พิมพ์ชื่อเพื่อค้นหา..." onkeyup="displayFeedbacks()">
+            </div>
+            <div>
+                <label>เลือกวันที่</label>
+                <input type="date" id="dateFilter" onchange="displayFeedbacks()">
+            </div>
+        </div>
+
+        <div id="feedbackList">
+            </div>
+
+        <button class="clear-all" onclick="clearFeedback()">ล้างประวัติทั้งหมด</button>
+    </div>
+
+    <script>
+        const feedbackForm = document.getElementById('feedbackForm');
+        const feedbackList = document.getElementById('feedbackList');
+
+        function displayFeedbacks() {
+            feedbackList.innerHTML = '';
+            const feedbacks = JSON.parse(localStorage.getItem('myFeedbacks')) || [];
+            
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const filterDate = document.getElementById('dateFilter').value;
+
+            const filteredData = feedbacks.filter(item => {
+                const matchesSearch = item.name.toLowerCase().includes(searchTerm) || 
+                                     item.message.toLowerCase().includes(searchTerm);
+                
+                const itemDate = new Date(item.timestamp).toISOString().split('T')[0];
+                const matchesDate = filterDate === "" || itemDate === filterDate;
+
+                return matchesSearch && matchesDate;
+            });
+
+            if (filteredData.length === 0) {
+                feedbackList.innerHTML = '<div class="empty-state">❌ ไม่พบข้อมูลที่ค้นหา</div>';
+                return;
+            }
+
+            filteredData.reverse().forEach((item) => {
+                const div = document.createElement('div');
+                div.className = 'feedback-card';
+                div.innerHTML = `
+                    <button class="delete-btn" onclick="deleteSingleFeedback(${item.timestamp})">✕</button>
+                    <div class="feedback-header">
+                        <div class="user-info">
+                            <span class="user-name">${item.name}</span>
+                            <span class="post-date">📅 ${item.dateStr}</span>
+                        </div>
+                    </div>
+                    <div class="feedback-body">${item.message}</div>
+                `;
+                feedbackList.appendChild(div);
+            });
+        }
+
+        feedbackForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('userName').value;
+            const message = document.getElementById('userMsg').value;
+            const now = new Date();
+            
+            const newFeedback = { 
+                name, 
+                message, 
+                dateStr: now.toLocaleString('th-TH'),
+                timestamp: now.getTime() 
+            };
+
+            const feedbacks = JSON.parse(localStorage.getItem('myFeedbacks')) || [];
+            feedbacks.push(newFeedback);
+            localStorage.setItem('myFeedbacks', JSON.stringify(feedbacks));
+
+            feedbackForm.reset();
+            displayFeedbacks();
+        });
+
+        function deleteSingleFeedback(timestamp) {
+            if(confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) {
+                let feedbacks = JSON.parse(localStorage.getItem('myFeedbacks')) || [];
+                feedbacks = feedbacks.filter(item => item.timestamp !== timestamp);
+                localStorage.setItem('myFeedbacks', JSON.stringify(feedbacks));
+                displayFeedbacks();
+            }
+        }
+
+        function clearFeedback() {
+            if(confirm('คุณต้องการลบ Feedback ทั้งหมดใช่หรือไม่?')) {
+                localStorage.removeItem('myFeedbacks');
+                displayFeedbacks();
+            }
+        }
+
+        displayFeedbacks();
+    </script>
+</body>
+</html>
